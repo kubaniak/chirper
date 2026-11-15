@@ -51,4 +51,7 @@ See "Known limitations" in [06-how-it-works.md](06-how-it-works.md) for the reas
 - [ ] Battery: LiPo + charger, battery-voltage reading on an ADC pin, low-power sleep
 - [ ] KiCad schematic from [hardware/schematic/README.md](../hardware/schematic/README.md)
 - [ ] PCB layout (the RF section is the hard part: keep the module's antenna clear of copper)
-- [ ] Enclosure
+- [ ] Enclosure for the PCB version
+- [x] Enclosure for the module-based build designed
+      ([hardware/enclosure](../hardware/enclosure/README.md)); not yet printed
+- [ ] Measure the real parts, test-print, and correct the estimated dimensions

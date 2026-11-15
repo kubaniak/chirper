@@ -57,3 +57,10 @@ Any GND pin on the Pico will do (3, 8, 13, 18, 23, 28, 33, 38); they are all con
 | GP5 (UART RX)  | GP0 (optional, unused by this firmware) |
 
 Chirper prints over USB, not UART, so the two UART wires are not needed.
+
+On a Pico H the debug header is a 3-pin JST-SH socket, so these three wires need a JST-SH to
+Dupont cable.
+
+**With the official Raspberry Pi Debug Probe** there is nothing to wire: plug its JST-SH cable
+from the port marked `D` into the Pico H's debug socket. The other port (`U`) is UART and
+stays empty. `scripts/flash.sh` and the usbipd steps work unchanged.
