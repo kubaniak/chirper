@@ -1,0 +1,12 @@
+{
+    "cmake.sourceDirectory": "${workspaceFolder}/firmware",
+    "cmake.buildDirectory": "${workspaceFolder}/firmware/build",
+    "cmake.generator": "Ninja",
+    "cmake.configureOnOpen": false,
+    "C_Cpp.default.compileCommands": "${workspaceFolder}/firmware/build/compile_commands.json",
+    "C_Cpp.default.cStandard": "c11",
+    "editor.formatOnSave": true,
+    "files.associations": { "*.h": "c" },
+    "cortex-debug.gdbPath": "gdb-multiarch",
+    "cortex-debug.openocdPath": "openocd"
+}

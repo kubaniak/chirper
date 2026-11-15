@@ -1,0 +1,44 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "configure",
+            "type": "shell",
+            "command": "cmake -S firmware -B firmware/build -G Ninja -DCMAKE_BUILD_TYPE=Debug",
+            "problemMatcher": []
+        },
+        {
+            "label": "build",
+            "type": "shell",
+            "command": "cmake --build firmware/build",
+            "group": { "kind": "build", "isDefault": true },
+            "problemMatcher": "$gcc"
+        },
+        {
+            "label": "flash (debug probe)",
+            "type": "shell",
+            "command": "./scripts/flash.sh",
+            "dependsOn": "build",
+            "problemMatcher": []
+        },
+        {
+            "label": "host tests",
+            "type": "shell",
+            "command": "./scripts/test.sh",
+            "group": { "kind": "test", "isDefault": true },
+            "problemMatcher": "$gcc"
+        },
+        {
+            "label": "preview UI screens",
+            "type": "shell",
+            "command": "./scripts/test.sh --preview",
+            "problemMatcher": []
+        },
+        {
+            "label": "check dependencies",
+            "type": "shell",
+            "command": "./scripts/check-deps.sh",
+            "problemMatcher": []
+        }
+    ]
+}

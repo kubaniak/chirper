@@ -1,0 +1,41 @@
+; pulse_tx.pio - play back a list of pulses with exact timing.
+;
+; What is PIO?
+; ------------
+; The RP2040 contains eight tiny "state machines" that each run a program of
+; up to 32 very simple instructions, one instruction per clock tick, with no
+; interrupts and no operating system to get in the way. Whatever the main CPU
+; is busy with (USB, the display), a state machine's timing is exact. That is
+; why we use one here: a receiver decodes a remote by measuring pulse widths,
+; so the widths we send must be right.
+;
+; The data format
+; ---------------
+; The C code feeds us one 32-bit word per pulse through a FIFO (a small queue):
+;
+;     bit 0       the level to put on the pin (1 = carrier on)
+;     bits 31..1  how long to hold it, as (microseconds - 3)
+;
+; The clock divider is set so that one instruction takes exactly 1 us.
+;
+; Why "minus 3"? Count the ticks one pulse takes:
+;     out pins, 1      1 tick
+;     out x, 31        1 tick
+;     jmp x-- delay    x + 1 ticks (it runs once for each value x, x-1, ... 0)
+;                      ---------
+;                      x + 3 ticks  ->  to wait N us, send x = N - 3
+;
+; "Autopull" is switched on by the C code: when all 32 bits of a word have
+; been shifted out, the next word is fetched from the FIFO automatically. If
+; the FIFO is empty, the program simply waits at `out pins` with the pin
+; holding its last level - which is why the C code always ends a playback
+; with a final "level 0" word.
+
+.program pulse_tx
+
+.wrap_target
+    out pins, 1         ; drive the pin with the level bit
+    out x, 31           ; load the tick count into scratch register X
+delay:
+    jmp x-- delay       ; spin until X reaches zero
+.wrap

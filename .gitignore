@@ -1,0 +1,12 @@
+firmware/build/
+hardware/datasheets/*.pdf
+*.uf2
+*.elf
+*.bin
+.vscode/.cortex-debug.*
+# KiCad
+*-backups/
+*.kicad_prl
+fp-info-cache
+firmware/tests/build/
+__pycache__/
