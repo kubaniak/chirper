@@ -49,8 +49,13 @@
 #define PIN_OLED_SDA  4
 #define PIN_OLED_SCL  5
 
-/* ---- PIO block used to play pulses back on GDO0 --------------------------- */
-#define PULSE_TX_PIO pio0
+/* ---- PIO blocks ------------------------------------------------------------
+ * The RP2040 has two PIO blocks, each with four state machines sharing 32
+ * instructions of program memory. Playback (3 instructions) and capture
+ * (13) would fit in one, but a block each keeps them from ever competing.
+ */
+#define PULSE_TX_PIO pio0 /* plays pulses out on GDO0 */
+#define PULSE_RX_PIO pio1 /* times pulses coming in on GDO2 (PIO capture build) */
 
 /*
  * The status LED is not defined here: the SDK already knows where each

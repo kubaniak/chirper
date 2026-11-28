@@ -40,6 +40,39 @@ static inline bool cc1101_freq_supported(uint32_t freq_hz)
 }
 
 /*
+ * Receive filter bandwidth (datasheet section 13). The filter is chosen by
+ * two 2-bit fields at the top of MDMCFG4, an exponent E and a mantissa M:
+ *
+ *   BW = f_xtal / (8 * (4 + M) * 2^E)
+ *
+ * which gives 16 possible widths, from 812 kHz (E = 0, M = 0) down to 58 kHz
+ * (E = 3, M = 3). `bits` below is that top nibble already in place, i.e.
+ * (E << 6) | (M << 4), ready to OR into MDMCFG4.
+ */
+static inline uint32_t cc1101_chanbw_hz(uint8_t bits)
+{
+    uint32_t e = (bits >> 6) & 3u;
+    uint32_t m = (bits >> 4) & 3u;
+    return CC1101_XTAL_HZ / (8u * (4u + m) << e);
+}
+
+/* The narrowest filter at least `wanted_hz` wide (or the widest there is).
+ * Narrow = less noise and better frequency resolution; wide = catches a
+ * signal that is off-frequency. Scanning uses both. */
+static inline uint8_t cc1101_chanbw_bits(uint32_t wanted_hz)
+{
+    uint8_t best = 0x00; /* E = 0, M = 0: the widest, 812 kHz */
+    for (unsigned code = 0; code < 16u; code++) {
+        uint8_t bits = (uint8_t)(code << 4);
+        uint32_t hz = cc1101_chanbw_hz(bits);
+        if (hz >= wanted_hz && hz < cc1101_chanbw_hz(best)) {
+            best = bits;
+        }
+    }
+    return best;
+}
+
+/*
  * The RSSI register holds a signed (two's complement) number in units of
  * 0.5 dB, with a fixed 74 dB offset (datasheet section 17.3):
  *

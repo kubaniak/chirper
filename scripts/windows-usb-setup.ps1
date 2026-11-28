@@ -9,12 +9,12 @@ winget install --exact --id dorssel.usbipd-win
 # 2. Plug in the debug probe, then find its BUSID (VID 2e8a)
 usbipd list
 
-# 3. One-time per device: share it (replace 1-4 with your BUSID)
-# usbipd bind --busid 1-4
+# 3. One-time per device: share it (replace 1-2 with your BUSID)
+# usbipd bind --busid 1-2
 
 # 4. Each time you plug it in: attach to WSL (no admin needed)
-# usbipd attach --wsl --busid 1-4
+# usbipd attach --wsl --busid 1-2
 #    or keep it attached across replugs:
-# usbipd attach --wsl --auto-attach --busid 1-4
+# usbipd attach --wsl --auto-attach --busid 1-2
 
 # 5. Verify inside WSL:  lsusb | grep 2e8a

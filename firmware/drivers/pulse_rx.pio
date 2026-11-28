@@ -1,0 +1,68 @@
+; pulse_rx.pio - measure how long the radio's data pin stays high and low.
+;
+; The mirror image of pulse_tx.pio. That program is given durations and makes
+; a waveform; this one is given a waveform and makes durations. It runs on its
+; own state machine, so its timing is exact no matter what the CPU is doing.
+;
+; How it measures
+; ---------------
+; For each level, count down in a two-instruction loop until the pin changes:
+;
+;     low_loop:  jmp pin low_done  ; pin went high? the low level is over
+;                jmp x-- low_loop  ; no: one more count
+;
+; Every pass is exactly 2 clock ticks, so the number of counts says how long
+; the level lasted. The C code reads the final X and works the time out.
+;
+; Which level was it?
+; -------------------
+; The count for a LOW level starts at 0x7FFFFFFF, for a HIGH level at
+; 0xFFFFFFFF. Counting down a 31-bit number takes over half an hour at our
+; clock, so the top bit never changes during a real pulse: it is a free
+; label saying which level the word belongs to. Words therefore never have
+; to arrive in pairs, and one lost word cannot shift every later one.
+;
+; Exact tick counts (the C code relies on these; see pulse_rx_pio.c)
+; -------------------------------------------------------------------
+; Count the ticks from one `jmp pin` that notices an edge to the next one,
+; with k = how many times `jmp x--` ran in between:
+;
+;     a LOW level  lasts 4 + 2k ticks: mov isr, push, mov x y, then k loop
+;                  passes of 2, then the `jmp pin` that sees the pin go high
+;     a HIGH level lasts 3 + 2k ticks: mov isr, push, mov x ~null, then k
+;                  passes of 2 (the last ending on the `jmp pin` that sees
+;                  the pin go low)
+;
+; As long as the C code adds those 3 or 4 back, the durations sum to exactly
+; the time that passed: nothing is lost between pulses. (A cycle-by-cycle
+; simulation of this program agreed to the tick over 400 random pulses.)
+;
+; The clock divider gives 2 ticks per microsecond, so a 350 us pulse is about
+; 700 ticks and the resolution is half a microsecond.
+
+.program pulse_rx
+
+    ; One-time setup: Y = 0x7FFFFFFF. There is no instruction that loads a
+    ; 32-bit constant, so build it: all ones, then shift a single 0 in at the
+    ; top (the input shift register is configured to shift right).
+    mov isr, ~null          ; ISR = 0xFFFFFFFF
+    in null, 1              ; ISR = 0x7FFFFFFF
+    mov y, isr
+
+.wrap_target
+    mov x, y                ; time a LOW level, counting down from 0x7FFFFFFF
+low_loop:
+    jmp pin low_done        ; pin high: the low level has ended
+    jmp x-- low_loop        ; still low: count
+low_done:
+    mov isr, x              ; hand the count to the CPU...
+    push noblock            ; ...via the RX FIFO, where DMA collects it
+
+    mov x, ~null            ; time a HIGH level, counting down from 0xFFFFFFFF
+high_loop:
+    jmp x-- high_check      ; count (always falls through to the next line)
+high_check:
+    jmp pin high_loop       ; still high: keep counting
+    mov isr, x              ; pin low: the high level has ended
+    push noblock
+.wrap

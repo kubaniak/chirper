@@ -1,3 +1,12 @@
+/*
+ * pulse_rx_irq.c - pulse capture with a GPIO edge interrupt.
+ *
+ * One of the two implementations of pulse_rx.h; see that file. Build it with
+ * cmake -DCHIRPER_PULSE_RX=IRQ. The PIO version (pulse_rx_pio.c) is the
+ * default; this one is kept because it is simpler to read, it was the one
+ * proven on the bench, and it makes a good fallback if the PIO version ever
+ * misbehaves on your board.
+ */
 #include "pulse_rx.h"
 
 #include "hardware/gpio.h"
@@ -34,6 +43,7 @@
 #define PACK_LEVEL_BIT 0x80000000u
 
 static volatile uint32_t ring[RING_SIZE];
+static volatile uint32_t ring_end_us[RING_SIZE]; /* when each pulse ended */
 static volatile uint16_t head;
 static volatile uint16_t tail;
 static volatile uint32_t overruns;
@@ -86,6 +96,7 @@ static void __not_in_flash_func(edge_isr)(uint gpio, uint32_t events)
         return;
     }
     ring[head] = packed;
+    ring_end_us[head] = now;
     head = next; /* publish only after the data is in place */
 }
 
@@ -127,6 +138,7 @@ bool pulse_rx_pop(pulse_t *out)
         return false; /* empty */
     }
     uint32_t packed = ring[tail];
+    out->end_us = ring_end_us[tail];
     tail = (uint16_t)((tail + 1u) & RING_MASK);
 
     out->level = (packed & PACK_LEVEL_BIT) != 0;
@@ -137,4 +149,9 @@ bool pulse_rx_pop(pulse_t *out)
 uint32_t pulse_rx_overruns(void)
 {
     return overruns;
+}
+
+const char *pulse_rx_method(void)
+{
+    return "GPIO edge interrupt";
 }

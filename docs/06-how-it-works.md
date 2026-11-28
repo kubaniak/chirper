@@ -11,12 +11,13 @@ antenna. Each section names the file to open alongside it.
           CC1101  receive: "is there a carrier?"              CC1101  transmit: carrier on
              | GDO2 pin goes high/low                            ^    while GDO0 is high
              v                                                   | GDO0 pin
-       edge interrupt   timestamps every change               PIO program   holds each level
-        pulse_rx.c                                             pulse_tx.pio  for an exact time
+       PIO program      times every level                     PIO program   holds each level
+        pulse_rx.pio    (DMA copies to RAM)                    pulse_tx.pio  for an exact time
              | ring buffer                                       ^
              v                                                   | a list of durations
-       capture builder  drops glitches       flash           app.c  checks the guardrails,
-         capture.c  ------------------->  storage.c  ------> then plays the list
+       noise gate +     drops glitches,      flash           app.c  checks the guardrails,
+       capture builder  trims, decodes   -->  storage.c  ------> then plays the list (or
+         capture.c ...  frames.c, decode.c                        a clean copy of it)
                         a list of durations
 ```
 
@@ -98,8 +99,15 @@ hears things right next to it, which also keeps it from recording the neighbours
 
 ## 3. Capture: from pin wiggles to a list of numbers
 
-*Files: [pulse_rx.c](../firmware/drivers/pulse_rx.c), [capture.c](../firmware/src/capture.c),
+*Files: [pulse_rx_irq.c](../firmware/drivers/pulse_rx_irq.c) and
+[pulse_rx_pio.c](../firmware/drivers/pulse_rx_pio.c), [capture.c](../firmware/src/capture.c),
 `step_listen` / `step_record` in [app.c](../firmware/src/app.c)*
+
+There are two capture drivers behind one interface ([pulse_rx.h](../firmware/drivers/pulse_rx.h)).
+This section describes the interrupt one, which is the simpler to understand and the one you
+proved in Phase 2. Since Phase 3 the default is a PIO state machine with DMA, which does the
+same job without the CPU: see [08-phase-3.md](08-phase-3.md#1-capture-with-pio-and-dma).
+`-DCHIRPER_PULSE_RX=IRQ` builds the interrupt version.
 
 **Step 1, the interrupt.** Pulses are a few hundred microseconds long. The main loop is
 sometimes busy for 25 ms updating the display, so it cannot watch the pin itself. Instead the
@@ -109,11 +117,12 @@ subtract the previous timestamp, store `(level, duration)`.
 
 **Step 2, the ring buffer.** The handler stores into a **ring buffer**, a fixed array that the
 interrupt writes at one end and the main loop reads from the other. It is the standard way to
-hand data from an interrupt to normal code, and the comments in `pulse_rx.c` explain why it
+hand data from an interrupt to normal code, and the comments in `pulse_rx_irq.c` explain why it
 needs no locking and what `volatile` is for.
 
-**Step 3, the builder.** The main loop pulls pulses out and feeds them to `capture_add()`,
-which tidies up:
+**Step 3, the builder.** The main loop pulls pulses out, passes each ON pulse through the
+noise gate (was there really a carrier behind it? [08](08-phase-3.md#2-the-noise-gate)), and
+feeds them to `capture_add()`, which tidies up:
 
 - everything before the first real ON pulse is dropped;
 - any pulse shorter than 80 µs is treated as a glitch and absorbed into its neighbours;
@@ -123,6 +132,10 @@ which tidies up:
 signal is strong it notes "everything up to here is real". When the signal has been gone for
 120 ms (longer than the pause between frames), recording ends and everything after that note,
 which is noise, is cut off.
+
+**Step 5, tidying.** The capture is trimmed to whole frames and, if it is pulse-width code,
+decoded ([08](08-phase-3.md#3-trimming-to-whole-frames)). The serial port prints what each step
+did.
 
 The result is a `capture_t`: a frequency plus up to 512 durations, alternating ON, OFF, ON...
 
@@ -144,9 +157,11 @@ that then gets transmitted. `flash_store.c` explains the one genuinely scary par
 *Files: `transmit()` in [app.c](../firmware/src/app.c), [pulse_tx.c](../firmware/drivers/pulse_tx.c),
 [pulse_tx.pio](../firmware/drivers/pulse_tx.pio)*
 
-`transmit()` first runs the guardrails (allowed frequency, burst length, duty-cycle budget; all
-described in [03](03-legal-and-ethics.md)). Then it puts the radio into transmit, where the
-carrier simply follows the GDO0 pin, and plays the list.
+`transmit()` first decides what to play: the recording, or (if it decoded, and the menu says
+`Replay: clean`) a copy rebuilt from its bits with clean timing. Then it runs the guardrails on
+exactly that (allowed frequency, burst length, duty-cycle budget; all described in
+[03](03-legal-and-ethics.md)). Then it puts the radio into transmit, where the carrier simply
+follows the GDO0 pin, and plays the list.
 
 Timing is what matters here. A receiver decides 0 or 1 by measuring pulse widths, so a
 350 µs pulse must come out as 350 µs. If the CPU did this with `gpio_put()` and `sleep_us()`,
@@ -179,12 +194,16 @@ something changed:
     |  +--------------+---------------------------+    MENU = discard     |
     +---------------------------------------------------------------------+
         SEND transmits from IDLE (the slot) or REVIEW (the new capture)
+
+   Hold MENU in IDLE opens the menu: frequency, scan, replay mode, erase.
+   The full diagram is at the top of app.h; the button table is in doc 08.
 ```
 
 The rule that makes a loop like this work is that **nothing may block**: no long `sleep`, no
-waiting for a button. Each function does a small step and returns. There are two deliberate
-exceptions, each a few lines you can find and reason about: redrawing the display (25 ms) and
-transmitting (up to 2 s, during which nothing else needs attention).
+waiting for a button. Each function does a small step and returns. There are three deliberate
+exceptions, each a few lines you can find and reason about: redrawing the display (25 ms),
+transmitting (up to 2 s, during which nothing else needs attention), and one turn of the band
+scan (at most ~5 ms of measuring, so the buttons stay responsive).
 
 The screen is drawn into a **framebuffer**, a 1 KB array with one bit per pixel, and then
 copied to the OLED over I²C in one go ([framebuffer.c](../firmware/drivers/framebuffer.c),
@@ -192,20 +211,23 @@ copied to the OLED over I²C in one go ([framebuffer.c](../firmware/drivers/fram
 
 ## 7. Known limitations, and things to try
 
-These are honest gaps, left because the simple version teaches more. Each is a good exercise.
+These are honest gaps, left because the simple version teaches more. Phase 3 dealt with the
+first five; [08-phase-3.md](08-phase-3.md) explains how, and the Phase 2 code for each is in
+git history if you want to compare.
 
-1. **Noise inside the gaps.** During the 10 ms silence between frames, the receiver's gain
-   creeps up and an occasional noise blip longer than 80 µs gets recorded and replayed.
-   Receivers shrug it off because most frames are clean. *Try:* gate each pulse on the RSSI at
-   the moment it happened, or tune `CAPTURE_MIN_PULSE_US`.
-2. **The first frame is usually cut off**, because recording starts when RSSI is noticed,
-   slightly after the remote began. Harmless: the remote repeats. *Try:* trim the capture to
-   whole frames by cutting at the long gaps (the analyzer already finds them).
-3. **Raw replay, not re-synthesis.** We replay measured timings, jitter included. *Try:* port
-   the analyzer's `decode_pwm` idea to C and regenerate perfect timings from the bits.
-4. **One frequency per build.** *Try:* add a frequency menu. `region_tx_allowed()` already
-   guards transmit, so the UI is the only work.
-5. **Capture uses an interrupt, not PIO.** Good to a few microseconds, which is plenty.
-   *Try:* write a PIO program that measures pulse lengths, the mirror image of `pulse_tx.pio`.
+1. ~~**Noise inside the gaps.**~~ Phase 3: the noise gate drops ON pulses with no carrier
+   behind them.
+2. ~~**The first frame is usually cut off.**~~ Phase 3: captures are trimmed to whole frames.
+3. ~~**Raw replay, not re-synthesis.**~~ Phase 3: pulse-width code is decoded and can be
+   replayed with clean timings (menu: Replay).
+4. ~~**One frequency per build.**~~ Phase 3: a frequency menu, and a band scan to find one.
+5. ~~**Capture uses an interrupt, not PIO.**~~ Phase 3: PIO + DMA by default.
 6. **No battery, no sleep.** The radio idles at about 1.7 mA and the Pico never sleeps. See the
    roadmap.
+7. **Settings are forgotten at power-off.** The listening frequency and replay mode go back to
+   their defaults. *Try:* a settings record in its own flash sector (careful: the eight slots
+   must not move).
+8. **Only one encoding is decoded.** Anything that is not pulse-width code is replayed as
+   recorded, which still works. *Try:* Manchester.
+9. **Slots have no names.** *Try:* a three-button on-screen keyboard, and storage format
+   version 2.

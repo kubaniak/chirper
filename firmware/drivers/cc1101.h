@@ -14,7 +14,7 @@
  * That is OOK (on-off keying): the data is nothing but *when* the carrier is
  * on and for how long. This driver sets the chip up for that and switches it
  * between idle, receive and transmit. Measuring and generating the pulse
- * timings is the job of pulse_rx.c and pulse_tx.c.
+ * timings is the job of pulse_rx (_pio.c or _irq.c) and pulse_tx.c.
  *
  * SPI protocol in one paragraph (datasheet section 10)
  * ----------------------------------------------------
@@ -65,6 +65,23 @@ bool cc1101_idle(void);
 
 /* Signal strength at the antenna right now, in dBm. Only meaningful in RX. */
 int cc1101_read_rssi_dbm(void);
+
+/*
+ * Choose the receive filter: the narrowest of the chip's 16 settings that is
+ * at least `hz` wide. Takes effect the next time RX starts.
+ */
+void cc1101_set_rx_bandwidth(uint32_t hz);
+
+/*
+ * For a spectrum scan: tune to freq_hz, enter RX, wait settle_us for the gain
+ * control to settle, then take `reads` signal-strength readings and return the
+ * strongest, in dBm. Leaves the radio in RX. Receive only: never transmits.
+ * Returns CC1101_RSSI_INVALID if the chip cannot tune there or will not enter RX.
+ *
+ * Blocks for about a millisecond, most of it the synthesizer calibrating.
+ */
+#define CC1101_RSSI_INVALID (-999) /* far below anything the chip can report (-138) */
+int cc1101_measure_rssi_dbm(uint32_t freq_hz, uint32_t settle_us, unsigned reads);
 
 /* ---- Raw register access (for experiments and for the driver itself) ------ */
 

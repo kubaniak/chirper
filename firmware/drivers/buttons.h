@@ -4,7 +4,7 @@
  * Polling vs. interrupts: the buttons are *polled* - the main loop simply
  * looks at them every time round, thousands of times a second. A human press
  * lasts at least 50 ms, so there is nothing to miss, and polling makes
- * debouncing trivial. Compare pulse_rx.c, which must use an interrupt because
+ * debouncing trivial. Compare pulse_rx_irq.c, which must use an interrupt because
  * its events are a thousand times shorter.
  */
 #ifndef BUTTONS_H

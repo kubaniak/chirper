@@ -22,16 +22,19 @@ Please read [`docs/03-legal-and-ethics.md`](docs/03-legal-and-ethics.md) before 
 
 ## Status
 
-**The firmware is written but has not yet run on real hardware.**
+**Phase 2 (bench bring-up) is done: capture, replay and storage work on the real board.
+Phase 3 (the improvements) is written but has not yet run on it.**
 
 | | |
 |---|---|
-| Compiles against Pico SDK 2.3.1, Release and Debug, zero warnings | yes |
-| Host unit tests for all hardware-free logic (1300+ checks) | passing |
-| Run on a real Pico + CC1101 + OLED | **not yet: that is your next step** |
+| Compiles against Pico SDK 2.3.1, Release and Debug, PIO and IRQ capture, zero warnings | yes |
+| Host unit tests for all hardware-free logic (10,000+ checks) | passing |
+| Phase 1 firmware on a real Pico + CC1101 + OLED | **working** (steps 1–7) |
+| Phase 3 firmware on the board | **not yet: steps 9–14 of the bring-up guide** |
 
-Follow [`docs/07-bring-up.md`](docs/07-bring-up.md) to bring it up one part at a time. Expect
-the radio settings to need a little tuning on your bench; the guide says where.
+Phase 3 added PIO + DMA capture, a noise gate, trimming to whole frames, decoding with clean
+replay, a frequency menu, a 300–464 MHz band scan and a waveform picture. How they work:
+[`docs/08-phase-3.md`](docs/08-phase-3.md). To try them: [`docs/07-bring-up.md`](docs/07-bring-up.md#phase-3--the-improvements).
 
 ## Platform
 
@@ -71,15 +74,21 @@ Three buttons: **CAPTURE**, **SEND**, **MENU**.
 
 | Screen | CAPTURE | SEND | MENU |
 |--------|---------|------|------|
-| Idle (browsing 8 slots) | Start listening | Transmit this slot | Next slot. Hold: erase slot |
+| Idle (browsing 8 slots) | Start listening | Transmit this slot | Next slot. Hold: open the menu |
 | Listening / Recording | – | – | Cancel |
 | Captured (not yet saved) | Save to the slot | Transmit it, to test | Discard |
+| Menu, frequency list | Choose | Move up | Move down. Hold: back |
+| Scan / zoom | Zoom in / listen on the peak | Clear | Back |
+
+The menu holds **Frequency**, **Scan 300-464 MHz**, **Replay: clean/raw** and **Erase slot**.
+SEND only ever transmits from Idle and Captured.
 
 To copy a remote: press CAPTURE, hold the remote close to the antenna, press and **hold** its
 button for a second. Then SEND to test, CAPTURE to save.
 
 Over USB serial the device answers single keys: `i` status, `s` list slots, `d` dump the
-capture as text, `h` help. The console is read-only by design.
+capture as text, `c` dump its clean re-synthesized copy, `h` help. The console is read-only by
+design.
 
 ```bash
 ./tools/analyze_capture.py tools/examples/fixed-code-remote.txt   # try the analyzer now
@@ -96,7 +105,7 @@ capture as text, `h` help. The console is read-only by design.
 
 | Path               | What's in it                                                          |
 |--------------------|-----------------------------------------------------------------------|
-| `docs/`            | Brief, hardware choice, learning path, legal/ethics, architecture, how it works, bring-up |
+| `docs/`            | Brief, hardware choice, learning path, legal/ethics, architecture, how it works, bring-up, Phase 3 |
 | `firmware/src/`    | Application: state machine, capture logic, UI, storage format         |
 | `firmware/drivers/`| One file per piece of hardware: radio, pulses in/out, display, buttons, flash |
 | `firmware/include/`| `board.h` (pins) and `config.h` (tunables)                            |

@@ -69,14 +69,19 @@ project here is ordinary, legitimate embedded learning.
 
 ## Current state
 
-The full firmware is written: all drivers, the capture/replay state machine, flash storage,
-UI, serial console, host tests, and `tools/analyze_capture.py`. It builds without warnings
-against Pico SDK 2.3.1 and the host tests pass.
+**Phase 2 is done on the bench** (bring-up steps 1–7; step 8, the debugger, was skipped): the
+Phase 1 firmware's CC1101 config, SSD1306 init, interrupt capture, PIO playback, flash slots
+and replay all work on the user's board with their own 433.92 MHz fixed-code remote.
 
-**It has never run on real hardware.** The CC1101 register values, SSD1306 init sequence and
-PIO program are from datasheets and reasoning, not from a bench. Treat hardware-facing code
-as unproven until the user reports otherwise, and when they report a bring-up problem, start
-from `docs/07-bring-up.md` (step-by-step expectations and a troubleshooting table).
+**Phase 3 is written but has never run on hardware** (see `docs/08-phase-3.md`): PIO + DMA
+capture (`pulse_rx_pio.c`, default; `-DCHIRPER_PULSE_RX=IRQ` builds the proven Phase 2
+driver), an RSSI noise gate, trimming to whole frames, pulse-width decode with clean
+re-synthesis, a frequency menu, a 300–464 MHz band scan with zoom, and a waveform on the
+idle/review screens. It builds without warnings against Pico SDK 2.3.1 (Release, Debug, PIO,
+IRQ) and the host tests pass. Treat the PIO capture program, the DMA ring, the gate timing and
+the scan's settle/RSSI timing as unproven until the user reports otherwise. For bring-up
+problems, start from the Phase 3 steps (9–14) and their troubleshooting table in
+`docs/07-bring-up.md`.
 
-Next steps are in `docs/05-roadmap.md`: Phase 2 (bench bring-up), then the exercises listed
-under "Known limitations" in `docs/06-how-it-works.md`.
+Next steps are in `docs/05-roadmap.md`: the Phase 3 bench checks, then "What is still left" in
+`docs/08-phase-3.md` (slot names were left out on purpose), then Phase 4.

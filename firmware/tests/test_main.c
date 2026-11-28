@@ -17,8 +17,13 @@ int main(void)
     RUN(test_cc1101_calc);
     RUN(test_crc32);
     RUN(test_debounce);
+    RUN(test_decode);
+    RUN(test_frames);
     RUN(test_framebuffer);
+    RUN(test_presets);
     RUN(test_region);
+    RUN(test_rssi_gate);
+    RUN(test_spectrum);
     RUN(test_storage);
     RUN(test_tx_budget);
     RUN(test_ui);

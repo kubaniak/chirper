@@ -15,7 +15,7 @@ you move a wire, change both.
 | SPI0 SCK            | 18        | 24       | Pico → radio   | CC1101 SCLK            |
 | SPI0 TX (MOSI)      | 19        | 25       | Pico → radio   | CC1101 SI              |
 | Radio TX data       | 20        | 26       | Pico → radio   | CC1101 GDO0            |
-| Radio RX data       | 21        | 27       | radio → Pico   | CC1101 GDO2            |
+| Radio RX data       | 21        | 27       | radio → Pico   | CC1101 GDO2 (read by PIO1, or an edge interrupt) |
 | Status LED          | 25        | onboard  | output         | –                      |
 | 3V3 OUT             | –         | 36       | power          | CC1101 VCC, OLED VCC   |
 | GND                 | –         | 23, 38   | power          | CC1101 GND, OLED GND, buttons |

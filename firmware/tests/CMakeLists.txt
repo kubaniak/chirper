@@ -41,7 +41,12 @@ set(FW ${CMAKE_CURRENT_LIST_DIR}/..)
 add_library(chirper_logic STATIC
     ${FW}/src/capture.c
     ${FW}/src/crc32.c
+    ${FW}/src/decode.c
+    ${FW}/src/frames.c
+    ${FW}/src/presets.c
     ${FW}/src/region.c
+    ${FW}/src/rssi_gate.c
+    ${FW}/src/spectrum.c
     ${FW}/src/storage.c
     ${FW}/src/tx_budget.c
     ${FW}/src/ui.c
@@ -51,6 +56,8 @@ add_library(chirper_logic STATIC
     # ...plus stand-ins for the two drivers that code depends on.
     fake_flash_store.c
     fake_ssd1306.c
+    # ...and realistic test captures, shared by several tests and ui_preview.
+    fixtures.c
 )
 target_include_directories(chirper_logic PUBLIC ${FW}/src ${FW}/drivers ${FW}/include .)
 target_compile_options(chirper_logic PUBLIC -Wall -Wextra)
@@ -65,8 +72,13 @@ add_executable(chirper_tests
     test_cc1101_calc.c
     test_crc32.c
     test_debounce.c
+    test_decode.c
+    test_frames.c
     test_framebuffer.c
+    test_presets.c
     test_region.c
+    test_rssi_gate.c
+    test_spectrum.c
     test_storage.c
     test_tx_budget.c
     test_ui.c

@@ -27,6 +27,21 @@ void test_cc1101_calc(void)
     CHECK_EQ(cc1101_rssi_to_dbm(128), -138); /* -128 / 2 - 74 */
     CHECK_EQ(cc1101_rssi_to_dbm(216), -94);  /* -40 / 2 - 74: a typical noise floor */
 
+    /* Receive filter widths: f_xtal / (8 * (4 + M) * 2^E). */
+    CHECK_EQ(cc1101_chanbw_hz(0x00), 812500); /* E = 0, M = 0: the widest */
+    CHECK_EQ(cc1101_chanbw_hz(0x50), 325000); /* E = 1, M = 1: Chirper's capture filter */
+    CHECK_EQ(cc1101_chanbw_hz(0xC0), 101562); /* E = 3, M = 0 */
+    CHECK_EQ(cc1101_chanbw_hz(0xF0), 58035);  /* E = 3, M = 3: the narrowest */
+    /* Asking for a width gives the narrowest filter at least that wide. */
+    CHECK_EQ(cc1101_chanbw_bits(325000), 0x50);
+    CHECK_EQ(cc1101_chanbw_bits(300000), 0x50);
+    CHECK_EQ(cc1101_chanbw_bits(800000), 0x00);
+    CHECK_EQ(cc1101_chanbw_bits(100000), 0xC0);
+    CHECK_EQ(cc1101_chanbw_bits(1), 0xF0);
+    CHECK_EQ(cc1101_chanbw_bits(5000000), 0x00); /* wider than possible: the widest */
+    /* The capture filter's value really is what cc1101.c writes (0x58). */
+    CHECK_EQ(cc1101_chanbw_bits(325000) | 0x08, 0x58);
+
     /* One power code per band. */
     CHECK_EQ(cc1101_pa_code_0dbm(315000000u), 0x51);
     CHECK_EQ(cc1101_pa_code_0dbm(433920000u), 0x60);

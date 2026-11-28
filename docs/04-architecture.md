@@ -6,10 +6,16 @@ For the story of how a signal flows through all this, read
 ```
   +---------------------------- app (firmware/src) -----------------------------+
   |  main.c       the super-loop                                                |
-  |  app.c        state machine: IDLE -> LISTEN -> RECORD -> REVIEW; transmit   |
+  |  app.c        state machine: IDLE/LISTEN/RECORD/REVIEW, MENU/FREQ/SCAN;     |
+  |               transmit() and its guardrails                                 |
   |  console.c    read-only USB serial commands (status, dump)                  |
   |  ui.c         draws each screen from a "view" struct             [P]        |
   |  capture.c    the capture data model + glitch-removing builder   [P]        |
+  |  rssi_gate.c  noise gate: was there a carrier during this pulse? [P]        |
+  |  frames.c     time unit, frame gaps, trim to whole frames        [P]        |
+  |  decode.c     pulse-width decode, vote, clean re-synthesis       [P]        |
+  |  spectrum.c   band-scan plan, peak hold, background, peak find   [P]        |
+  |  presets.c    the frequency menu's list                          [P]        |
   |  storage.c    record format for a saved capture (header + CRC)   [P]        |
   |  tx_budget.c  duty-cycle limiter (token bucket)                  [P]        |
   |  region.c     per-region transmit frequency allow-list           [P]        |
@@ -17,9 +23,12 @@ For the story of how a signal flows through all this, read
   +--------------------------------------+--------------------------------------+
                                          |
   +------------------------- drivers (firmware/drivers) ------------------------+
-  |  cc1101.c       radio: SPI register access, OOK config, RX / TX / idle      |
-  |  cc1101_calc.h  frequency word, RSSI and power-code arithmetic   [P]        |
-  |  pulse_rx.c     edge interrupt + ring buffer: pin -> pulse durations        |
+  |  cc1101.c       radio: SPI registers, OOK config, RX / TX / idle, filter    |
+  |                 width, RSSI-at-a-frequency for the scan                     |
+  |  cc1101_calc.h  frequency word, RSSI, power code, filter width   [P]        |
+  |  pulse_rx.h     pin -> pulse durations, two implementations:                |
+  |    pulse_rx_pio.c + .pio   PIO times each level, DMA copies (default)       |
+  |    pulse_rx_irq.c          edge interrupt + ring buffer (build option IRQ)  |
   |  pulse_tx.c/.pio  PIO program: pulse durations -> pin                       |
   |  ssd1306.c      OLED transport over I2C                                     |
   |  framebuffer.c  1-bit drawing: pixels, rectangles, text          [P]        |
@@ -31,13 +40,13 @@ For the story of how a signal flows through all this, read
   +--------------------------------------+--------------------------------------+
                                          |
           Pico SDK: pico_stdlib, hardware_spi, hardware_i2c, hardware_pio,
-                    hardware_flash, hardware_sync, hardware_clocks
+                    hardware_dma, hardware_flash, hardware_sync, hardware_clocks
 
   [P] = "pure": no hardware access, so it also compiles and is tested on a PC.
 
   firmware/include/board.h    every pin number (the wiring)
   firmware/include/config.h   every tunable (thresholds, limits, frequency)
-  firmware/tests/             host unit tests + ui_preview
+  firmware/tests/             host unit tests, fixtures.c (made-up remotes), ui_preview
 ```
 
 ## Rules
@@ -50,8 +59,8 @@ For the story of how a signal flows through all this, read
 - **Interrupt handlers do the minimum**: timestamp, store, return. The main loop does the work.
 - **No dynamic allocation.** No `malloc`. Every buffer has a fixed size decided at compile
   time, so the firmware cannot run out of memory after three weeks of uptime.
-- **Nothing in the main loop blocks**, apart from two documented exceptions (a display refresh
-  and a transmission).
+- **Nothing in the main loop blocks**, apart from three documented exceptions (a display
+  refresh, a transmission, and one ~5 ms turn of the band scan).
 - **Separate logic from hardware** wherever possible. Everything marked `[P]` was written so
   that it can be tested without a Pico. This is the single most useful habit in embedded work:
   the bugs you can catch on your PC are the cheap ones.
@@ -86,10 +95,18 @@ starting with on.
 
 **A capture as text** (console `d` command, read by `tools/analyze_capture.py`): a
 `# chirper capture v1` line, `freq_hz` and `count` lines, one `<level> <microseconds>` line
-per pulse, then `end`.
+per pulse, then `end`. The `c` command prints the clean re-synthesized copy in the same format
+(`analyze_capture.py --clean`).
+
+The flash format did not change in Phase 3: trimming and decoding happen before saving, and a
+slot is decoded again each time it is loaded.
 
 ## Memory budget
 
-About 52 KB of the 2 MB flash and 17 KB of the 264 KB RAM. The biggest RAM users are the
-4 KB pulse ring buffer, the 4 KB flash staging buffer, and a few 1 KB buffers (the capture,
-the framebuffer, the display frame).
+About 66 KB of the 2 MB flash and 22 KB of the 264 KB RAM. The biggest RAM users are the
+4 KB pulse ring buffer (aligned to 4 KB for DMA), the 4 KB flash staging buffer, the 1.5 KB
+RSSI history for the noise gate, and a few 1 KB buffers (the capture, its clean copy, the
+framebuffer, the display frame).
+
+Several pure modules keep a `static` scratch buffer rather than a local array: the Pico gives
+the main program only 2 KB of stack, and a capture is half that.

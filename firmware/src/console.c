@@ -3,6 +3,7 @@
 #include <stdio.h>
 
 #include "app.h"
+#include "decode.h"
 #include "pico/stdlib.h"
 #include "storage.h"
 
@@ -11,7 +12,8 @@ static void print_help(void)
     printf("\nChirper console (read-only)\n"
            "  i  status\n"
            "  s  list slots\n"
-           "  d  dump the capture in view\n"
+           "  d  dump the capture in view, as recorded\n"
+           "  c  dump it rebuilt with clean timing (what SEND plays in clean mode)\n"
            "  h  this help\n");
 }
 
@@ -19,15 +21,21 @@ static void list_slots(void)
 {
     /* `static`: a capture_t is 1 KB, too big for the stack. */
     static capture_t stored;
+    decoded_t decoded;
 
     printf("\n");
     for (unsigned slot = 0; slot < STORAGE_SLOT_COUNT; slot++) {
-        if (storage_load(slot, &stored)) {
-            printf("  slot %u: %u pulses, %u ms, %u Hz\n", slot + 1, (unsigned)stored.count,
-                   (unsigned)(capture_total_us(&stored) / 1000u), (unsigned)stored.freq_hz);
-        } else {
+        if (!storage_load(slot, &stored)) {
             printf("  slot %u: empty\n", slot + 1);
+            continue;
         }
+        printf("  slot %u: %u pulses, %u ms, %u Hz", slot + 1, (unsigned)stored.count,
+               (unsigned)(capture_total_us(&stored) / 1000u), (unsigned)stored.freq_hz);
+        if (decode_pwm(&stored, &decoded)) {
+            printf(", %u-bit code 0x%0*llX", decoded.bits, (int)((decoded.bits + 3u) / 4u),
+                   (unsigned long long)decoded.code);
+        }
+        printf("\n");
     }
 }
 
@@ -73,6 +81,15 @@ void console_poll(void)
     case 'd':
         dump_capture(app_capture());
         break;
+    case 'c': {
+        const capture_t *clean = app_clean_capture();
+        if (clean != NULL) {
+            dump_capture(clean);
+        } else {
+            printf("\nnothing to dump: the capture in view could not be decoded\n");
+        }
+        break;
+    }
     case '\r':
     case '\n':
         break;

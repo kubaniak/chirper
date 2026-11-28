@@ -7,9 +7,17 @@
  *    |  |    MENU      |           MENU            |   CAP (save) or       |
  *    |  +--------------+---------------------------+   MENU (discard)      |
  *    +---------------------------------------------------------------------+
+ *    |
+ *    | hold MENU                                        CAP in the zoom
+ *    +-------> MENU --Scan--> SCAN <--> zoom -----------> LISTEN, tuned to
+ *               |             (receive only)              the signal found
+ *               +--Frequency--> FREQ: choose where LISTEN listens
+ *               +--Replay clean/raw, Erase slot.   Hold MENU = back.
  *
  *   SEND in IDLE plays the current slot; SEND in REVIEW plays the unsaved
- *   capture. Transmitting blocks until done, then returns to the same state.
+ *   capture. Those are the only two ways to transmit; in every other state
+ *   SEND just moves a highlight or clears the scan. Transmitting blocks
+ *   until done, then returns to the same state.
  *
  * A "state machine" just means: the device is always in exactly one named
  * state, and each state defines what the buttons do and what happens next.
@@ -39,5 +47,9 @@ void app_print_status(void);
 
 /* The capture currently in view: the selected slot's, or an unsaved one. */
 const capture_t *app_capture(void);
+
+/* The capture in view rebuilt from its decoded bits with clean timing (what
+ * SEND plays when clean replay is on), or NULL if it could not be decoded. */
+const capture_t *app_clean_capture(void);
 
 #endif /* APP_H */

@@ -20,6 +20,10 @@ Usage:
     ./tools/analyze_capture.py --port /dev/ttyACM0 --save my-remote.txt
     ./tools/analyze_capture.py my-remote.txt
 
+    # 2b. The copy the firmware rebuilt from the decoded bits with clean
+    #     timing (what SEND plays in "Replay: clean" mode), for comparison:
+    ./tools/analyze_capture.py --port /dev/ttyACM0 --clean
+
     # 3. Try it right now, with no hardware, on the bundled example:
     ./tools/analyze_capture.py tools/examples/fixed-code-remote.txt
 
@@ -97,8 +101,8 @@ def parse_capture(lines):
     return Capture(freq_hz, pulses)
 
 
-def fetch_from_device(port, timeout_s=5.0):
-    """Send the 'd' command over USB serial and collect the reply."""
+def fetch_from_device(port, command=b"d", timeout_s=5.0):
+    """Send a dump command ('d' recording, 'c' clean copy) and collect the reply."""
     import os
     import termios
     import tty
@@ -108,7 +112,7 @@ def fetch_from_device(port, timeout_s=5.0):
         # "Raw" mode: stop the terminal driver from echoing or rewriting bytes.
         tty.setraw(fd)
         termios.tcflush(fd, termios.TCIOFLUSH)
-        os.write(fd, b"d")
+        os.write(fd, command)
 
         received = b""
         deadline = time.monotonic() + timeout_s
@@ -128,7 +132,8 @@ def fetch_from_device(port, timeout_s=5.0):
 
     text = received.decode("ascii", errors="replace")
     if "nothing to dump" in text:
-        raise ValueError("the device says the slot in view is empty")
+        reason = text[text.index("nothing to dump"):].splitlines()[0]
+        raise ValueError(f"the device says: {reason}")
     if "\nend" not in text:
         raise ValueError(
             f"no complete dump received from {port} within {timeout_s:.0f} s "
@@ -302,11 +307,16 @@ def main():
     parser.add_argument("file", nargs="?", help="dump file to read ('-' for stdin)")
     parser.add_argument("--port", help="fetch from the device, e.g. /dev/ttyACM0")
     parser.add_argument("--save", metavar="FILE", help="with --port: also save the raw dump")
+    parser.add_argument(
+        "--clean",
+        action="store_true",
+        help="with --port: fetch the clean re-synthesized copy instead of the recording",
+    )
     args = parser.parse_args()
 
     try:
         if args.port:
-            text = fetch_from_device(args.port)
+            text = fetch_from_device(args.port, b"c" if args.clean else b"d")
             if args.save:
                 with open(args.save, "w", encoding="ascii") as out:
                     out.write(text[text.index("# chirper capture"):].replace("\r", ""))

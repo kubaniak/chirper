@@ -281,3 +281,41 @@ int cc1101_read_rssi_dbm(void)
 {
     return cc1101_rssi_to_dbm(cc1101_read_status(CC1101_RSSI));
 }
+
+void cc1101_set_rx_bandwidth(uint32_t hz)
+{
+    /* MDMCFG4 holds two things: the filter (top nibble) and the data-rate
+     * exponent (bottom nibble). Read-modify-write so only the filter changes. */
+    uint8_t mdmcfg4 = cc1101_read_reg(CC1101_MDMCFG4);
+    mdmcfg4 = (uint8_t)((mdmcfg4 & 0x0Fu) | cc1101_chanbw_bits(hz));
+    cc1101_idle(); /* like the frequency, only change it while idle */
+    cc1101_write_reg(CC1101_MDMCFG4, mdmcfg4);
+}
+
+int cc1101_measure_rssi_dbm(uint32_t freq_hz, uint32_t settle_us, unsigned reads)
+{
+    if (!cc1101_set_frequency(freq_hz) || !cc1101_start_rx()) {
+        return CC1101_RSSI_INVALID;
+    }
+    /* Entering RX starts the gain control at full gain; the reading is only
+     * trustworthy once it has backed off to suit whatever is on the air. */
+    sleep_us(settle_us);
+
+    /*
+     * The strongest of several readings, because a remote's carrier is only
+     * on about half the time: one reading can land in a gap. Each reading is
+     * itself the weaker of two back-to-back reads, the same guard against a
+     * corrupt SPI read that app.c uses (CC1101 errata: a register the radio
+     * is updating can read back wrong).
+     */
+    int strongest = CC1101_RSSI_INVALID;
+    for (unsigned i = 0; i < reads; i++) {
+        int first = cc1101_read_rssi_dbm();
+        int second = cc1101_read_rssi_dbm();
+        int reading = first < second ? first : second;
+        if (reading > strongest) {
+            strongest = reading;
+        }
+    }
+    return strongest;
+}

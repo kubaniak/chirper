@@ -8,8 +8,13 @@ endif()
 set(CHIRPER_REGION "EU" CACHE STRING "Regulatory region for the transmit allow-list: EU or US")
 set(CHIRPER_FREQ_HZ "433920000" CACHE STRING "Carrier frequency in Hz (must suit your CC1101 module)")
 
+set(CHIRPER_PULSE_RX "PIO" CACHE STRING "How pulses are captured: PIO (state machine + DMA) or IRQ (edge interrupt)")
+
 if(NOT CHIRPER_REGION MATCHES "^(EU|US)$")
     message(FATAL_ERROR "CHIRPER_REGION must be EU or US, not '${CHIRPER_REGION}'")
+endif()
+if(NOT CHIRPER_PULSE_RX MATCHES "^(PIO|IRQ)$")
+    message(FATAL_ERROR "CHIRPER_PULSE_RX must be PIO or IRQ, not '${CHIRPER_PULSE_RX}'")
 endif()
 
 # ---- Pico SDK ----------------------------------------------------------------
@@ -33,7 +38,12 @@ add_executable(chirper
     src/capture.c
     src/console.c
     src/crc32.c
+    src/decode.c
+    src/frames.c
+    src/presets.c
     src/region.c
+    src/rssi_gate.c
+    src/spectrum.c
     src/storage.c
     src/tx_budget.c
     src/ui.c
@@ -45,13 +55,20 @@ add_executable(chirper
     drivers/font5x7.c
     drivers/framebuffer.c
     drivers/led.c
-    drivers/pulse_rx.c
     drivers/pulse_tx.c
     drivers/ssd1306.c
 )
 
-# Assemble the PIO program into a C header (pulse_tx.pio.h) at build time.
+# Assemble the PIO programs into C headers (pulse_tx.pio.h, ...) at build time.
 pico_generate_pio_header(chirper ${CMAKE_CURRENT_LIST_DIR}/drivers/pulse_tx.pio)
+
+# Two interchangeable implementations of drivers/pulse_rx.h. See that file.
+if(CHIRPER_PULSE_RX STREQUAL "PIO")
+    target_sources(chirper PRIVATE drivers/pulse_rx_pio.c)
+    pico_generate_pio_header(chirper ${CMAKE_CURRENT_LIST_DIR}/drivers/pulse_rx.pio)
+else()
+    target_sources(chirper PRIVATE drivers/pulse_rx_irq.c)
+endif()
 
 target_include_directories(chirper PRIVATE include drivers src)
 target_compile_options(chirper PRIVATE -Wall -Wextra)
@@ -65,7 +82,8 @@ target_link_libraries(chirper
     pico_stdlib
     hardware_spi      # CC1101
     hardware_i2c      # OLED
-    hardware_pio      # pulse playback
+    hardware_pio      # pulse playback and capture
+    hardware_dma      # pulse capture (PIO build)
     hardware_flash    # capture storage
     hardware_sync     # interrupts off while writing flash
     hardware_clocks
