@@ -60,7 +60,7 @@ On the bench (follow steps 9–14 in [07-bring-up.md](07-bring-up.md#phase-3--th
 - [X] Step 10: PIO capture works; the dump starts on a whole frame; gate and trim lines on serial
 - [X] Step 11: clean replay and raw replay both switch the socket
 - [X] Step 12: frequency menu changes the title; a 315 MHz capture is refused for SEND
-- [ ] Step 13: scan shows the noise floor, the hole, your own spurs, and finds the remote; zoom
+- [X] Step 13: scan shows the noise floor, the hole, your own spurs, and finds the remote; zoom
       reads its real frequency; CAP there records it
 - [ ] Step 14: write down the gate threshold, your remote's real frequency and your spurs
 
