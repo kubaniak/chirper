@@ -8,5 +8,8 @@ hardware/datasheets/*.pdf
 *-backups/
 *.kicad_prl
 fp-info-cache
+# KiCad 10 autosave history, and lock files that exist while a file is open
+hardware/schematic/.history/
+~*.lck
 firmware/tests/build/
 __pycache__/
